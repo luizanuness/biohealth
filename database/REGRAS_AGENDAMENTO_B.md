@@ -47,3 +47,40 @@ implementadas.
 - Definir fuso horário operacional.
 - Definir tratamento de agendamentos legados.
 - Validar disponibilidade e concorrência.
+
+## Máquina de estados do agendamento
+
+### Status existentes
+
+- AGENDADO: reserva registrada no sistema.
+- CONFIRMADO: reserva confirmada.
+- CANCELADO: reserva cancelada.
+- REALIZADO: atendimento concluído.
+
+### Regras propostas
+
+- RN-AG-15: novos agendamentos devem iniciar
+  com status AGENDADO.
+
+- RN-AG-16: agendamentos podem ser confirmados
+  ou cancelados.
+
+- RN-AG-17: agendamentos confirmados podem
+  ser realizados ou cancelados.
+
+- RN-AG-18: agendamentos cancelados e realizados
+  possuem estados terminais.
+
+- RN-AG-19: uma remarcação deve cancelar a
+  reserva anterior e criar uma nova reserva
+  com status AGENDADO.
+
+- RN-AG-20: transições inválidas devem ser
+  rejeitadas pelo backend.
+
+### Estado de implementação
+
+- ENUM de status: implementado no MySQL.
+- Histórico de remarcação: estrutura B04 aplicada.
+- Controle de transições: planejado.
+- Testes de transições: pendentes.
