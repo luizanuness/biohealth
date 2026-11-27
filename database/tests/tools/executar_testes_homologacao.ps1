@@ -23,6 +23,8 @@ $suiteDir = Join-Path $PSScriptRoot "../suite"
 $preflight = Join-Path $suiteDir "00_preflight.sql"
 $fixtures = Join-Path $suiteDir "01_fixtures.sql"
 $arquivoIdentidade = Join-Path $suiteDir "02_identidade_perfis.sql"
+$arquivoVinculos = Join-Path $suiteDir "03_vinculos_autorizacoes.sql"
+$arquivoFixturesVinculos = Join-Path $suiteDir "03_fixtures_vinculos.sql"
 $moduloAssertions = Join-Path $PSScriptRoot "assertions_mysql.ps1"
 
 # Verificar arquivos necessarios
@@ -32,6 +34,8 @@ $arquivosObrigatorios = @(
     $preflight
     $fixtures
     $arquivoIdentidade
+    $arquivoVinculos
+    $arquivoFixturesVinculos
     $moduloAssertions
 )
 
@@ -176,7 +180,8 @@ SELECT
         AND (SELECT COUNT(*) FROM convenio) = 0
         AND (SELECT COUNT(*) FROM especialidade) = 0
         AND (SELECT COUNT(*) FROM profissional_especialidade) = 0
-        AND (SELECT COUNT(*) FROM servico) = 0,
+        AND (SELECT COUNT(*) FROM servico) = 0
+AND (SELECT COUNT(*) FROM solicitacao_vinculo) = 0,
         'PASS',
         'FAIL'
     );
@@ -295,8 +300,169 @@ $identidadeReprovados = @(
     }
 ).Count
 
+
 # =====================================================
-# 7. Validar estado final
+# 7. Executar testes de solicitacoes de vinculo
+# =====================================================
+
+Write-Host ""
+Write-Host "BioHealth | Solicitacoes de vinculo" -ForegroundColor Cyan
+
+
+$todosCasosVinculos = @(
+    Get-BioHealthTestCases -Path $arquivoVinculos
+)
+
+$casosVinculos = @(
+    $todosCasosVinculos | Where-Object {
+        $_.Id -match '^SV-\d{2}$'
+    }
+)
+
+$casosPacienteResponsavel = @(
+    $todosCasosVinculos | Where-Object {
+        $_.Id -match '^PR-\d{2}$'
+    }
+)
+
+if ($todosCasosVinculos.Count -ne 35 -or
+    $casosVinculos.Count -ne 18 -or
+    $casosPacienteResponsavel.Count -ne 17) {
+
+    throw "Quantidade inesperada de casos de vinculos."
+}
+
+
+if ($casosVinculos.Count -ne 18) {
+    throw "Quantidade inesperada de testes de vinculo."
+}
+
+$resultadosVinculos = @(
+
+    foreach ($caso in $casosVinculos) {
+
+        $parametrosCaso = @{
+            Caso      = $caso
+            MysqlExe  = $MysqlExe
+            MysqlArgs = $mysqlArgs
+            Fixtures  = $sqlFixtures
+        }
+
+        $resultadoCaso = Invoke-BioHealthTestCase @parametrosCaso
+
+        $cor = if ($resultadoCaso.Resultado -eq "PASS") {
+            "Green"
+        } else {
+            "Red"
+        }
+
+        Write-Host (
+            "{0} | Esperado: {1} | Obtido: {2} | {3}" -f
+            $resultadoCaso.Id,
+            $resultadoCaso.Esperado,
+            $resultadoCaso.Obtido,
+            $resultadoCaso.Resultado
+        ) -ForegroundColor $cor
+
+        if ($resultadoCaso.Resultado -eq "FAIL") {
+
+            Write-Host $resultadoCaso.Descricao -ForegroundColor Yellow
+            Write-Host $resultadoCaso.Erro -ForegroundColor Yellow
+        }
+
+        $resultadoCaso
+    }
+)
+
+$vinculosAprovados = @(
+    $resultadosVinculos | Where-Object {
+        $_.Resultado -eq "PASS"
+    }
+).Count
+
+$vinculosReprovados = @(
+    $resultadosVinculos | Where-Object {
+        $_.Resultado -eq "FAIL"
+    }
+).Count
+
+
+# =====================================================
+# 8. Executar testes de paciente e responsavel
+# =====================================================
+
+Write-Host ""
+Write-Host "BioHealth | Paciente e responsavel" -ForegroundColor Cyan
+
+# Carregar fixtures especificas.
+
+$sqlFixturesVinculos = Get-Content -LiteralPath $arquivoFixturesVinculos -Raw
+
+# Combinar fixtures base e especificas.
+
+$sqlFixturesPR = @"
+$sqlFixtures
+
+$sqlFixturesVinculos
+"@
+
+# Executar casos de paciente_responsavel.
+
+$resultadosPacienteResponsavel = @(
+
+    foreach ($caso in $casosPacienteResponsavel) {
+
+        $parametrosCaso = @{
+            Caso              = $caso
+            MysqlExe          = $MysqlExe
+            MysqlArgs         = $mysqlArgs
+            Fixtures          = $sqlFixturesPR
+            FixturesEsperadas = @("FX-01", "FX-PR")
+        }
+
+        $resultadoCaso = Invoke-BioHealthTestCase @parametrosCaso
+
+        $cor = if ($resultadoCaso.Resultado -eq "PASS") {
+            "Green"
+        } else {
+            "Red"
+        }
+
+        Write-Host (
+            "{0} | Esperado: {1} | Obtido: {2} | {3}" -f
+            $resultadoCaso.Id,
+            $resultadoCaso.Esperado,
+            $resultadoCaso.Obtido,
+            $resultadoCaso.Resultado
+        ) -ForegroundColor $cor
+
+        if ($resultadoCaso.Resultado -eq "FAIL") {
+
+            Write-Host $resultadoCaso.Descricao -ForegroundColor Yellow
+            Write-Host $resultadoCaso.Erro -ForegroundColor Yellow
+        }
+
+        $resultadoCaso
+    }
+)
+
+$pacienteResponsavelAprovados = @(
+    $resultadosPacienteResponsavel | Where-Object {
+        $_.Resultado -eq "PASS"
+    }
+).Count
+
+$pacienteResponsavelReprovados = @(
+    $resultadosPacienteResponsavel | Where-Object {
+        $_.Resultado -eq "FAIL"
+    }
+).Count
+
+
+
+
+# =====================================================
+# 9. Validar estado final
 # =====================================================
 
 Write-Host ""
@@ -314,15 +480,26 @@ if (($estadoFinal -join "").Trim() -ne "0") {
 
 Write-Host "Estado final aprovado." -ForegroundColor Green
 
+
 # =====================================================
-# 8. Relatorio final
+# 10. Relatorio final
 # =====================================================
 
-$totalAprovados = $aprovados.Count +
-                  $fixturesAprovadas.Count +
-                  $identidadeAprovados
+$totalAprovados = (
+    $aprovados.Count +
+    $fixturesAprovadas.Count +
+    $identidadeAprovados +
+    $vinculosAprovados +
+    $pacienteResponsavelAprovados
+)
 
-$totalTestes = 10 + 2 + $casosIdentidade.Count
+$totalTestes = (
+    10 +
+    2 +
+    $casosIdentidade.Count +
+    $casosVinculos.Count +
+    $casosPacienteResponsavel.Count
+)
 
 $totalReprovados = $totalTestes - $totalAprovados
 
@@ -334,14 +511,38 @@ Write-Host "========================================"
 Write-Host "Preflight: 10/10 PASS" -ForegroundColor Green
 Write-Host "Fixtures:   2/2 PASS" -ForegroundColor Green
 
-$corIdentidade = if ($identidadeReprovados -eq 0 -and
-                     $identidadeAprovados -eq 17) {
+$corIdentidade = if (
+    $identidadeReprovados -eq 0 -and
+    $identidadeAprovados -eq 17
+) {
     "Green"
 } else {
     "Red"
 }
 
 Write-Host "Identidade: $identidadeAprovados/17 PASS" -ForegroundColor $corIdentidade
+
+$corVinculos = if (
+    $vinculosReprovados -eq 0 -and
+    $vinculosAprovados -eq 18
+) {
+    "Green"
+} else {
+    "Red"
+}
+
+Write-Host "Solicitacoes: $vinculosAprovados/18 PASS" -ForegroundColor $corVinculos
+
+$corPacienteResponsavel = if (
+    $pacienteResponsavelReprovados -eq 0 -and
+    $pacienteResponsavelAprovados -eq 17
+) {
+    "Green"
+} else {
+    "Red"
+}
+
+Write-Host "Paciente e responsavel: $pacienteResponsavelAprovados/17 PASS" -ForegroundColor $corPacienteResponsavel
 
 Write-Host "----------------------------------------"
 Write-Host "Total de testes: $totalTestes"

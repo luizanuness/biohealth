@@ -184,18 +184,20 @@ function Invoke-BioHealthMySql {
 function Invoke-BioHealthTestCase {
 
     param(
-        [Parameter(Mandatory = $true)]
-        $Caso,
+    [Parameter(Mandatory = $true)]
+    $Caso,
 
-        [Parameter(Mandatory = $true)]
-        [string]$MysqlExe,
+    [Parameter(Mandatory = $true)]
+    [string]$MysqlExe,
 
-        [Parameter(Mandatory = $true)]
-        [string[]]$MysqlArgs,
+    [Parameter(Mandatory = $true)]
+    [string[]]$MysqlArgs,
 
-        [Parameter(Mandatory = $true)]
-        [string]$Fixtures
-    )
+    [Parameter(Mandatory = $true)]
+    [string]$Fixtures,
+
+    [string[]]$FixturesEsperadas = @("FX-01")
+)
 
     # Preparar transacao isolada.
 
@@ -244,11 +246,41 @@ SELECT 'BIOHEALTH_ROLLBACK_OK';
 
     $rollbackOk = $saida -contains 'BIOHEALTH_ROLLBACK_OK'
 
-    $fixturesOk = @(
+    
+$fixturesOk = $true
+
+foreach ($fixtureId in $FixturesEsperadas) {
+
+    $idEscapado = [regex]::Escape($fixtureId)
+
+    $padraoFixture = (
+        '^{0}\t[^\t]+\tPASS$' -f $idEscapado
+    )
+
+    $padraoRegistro = (
+        '^{0}\t' -f $idEscapado
+    )
+
+    $registrosFixture = @(
         $saida | Where-Object {
-            $_ -match '^FX-01\t[^\t]+\tPASS$'
+            $_ -match $padraoRegistro
         }
-    ).Count -eq 1
+    )
+
+    $fixturesAprovadas = @(
+        $registrosFixture | Where-Object {
+            $_ -match $padraoFixture
+        }
+    )
+
+    if ($registrosFixture.Count -ne 1 -or
+        $fixturesAprovadas.Count -ne 1) {
+
+        $fixturesOk = $false
+        break
+    }
+}
+
 
     # -1: falha de infraestrutura ou resultado
     # que nao pode ser classificado com seguranca.

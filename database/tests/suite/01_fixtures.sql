@@ -190,7 +190,100 @@ VALUES (
 
 SET @fx_servico_b = LAST_INSERT_ID();
 
+
+-- =====================================================
+-- Fixtures complementares: vinculos
+-- =====================================================
+
+-- Segundo responsavel legal
+
+INSERT INTO pessoa (
+    nome,
+    cpf
+)
+VALUES (
+    'Fixture Responsavel B',
+    '98765432100'
+);
+
+SET @fx_pessoa_responsavel_b = LAST_INSERT_ID();
+
+INSERT INTO responsavel_legal (
+    pessoa_id
+)
+VALUES (
+    @fx_pessoa_responsavel_b
+);
+
+SET @fx_responsavel_b = LAST_INSERT_ID();
+
+
+-- Solicitacao pendente
+
+INSERT INTO solicitacao_vinculo (
+    paciente_id,
+    responsavel_id,
+    solicitada_por_usuario_id
+)
+VALUES (
+    @fx_paciente_a,
+    @fx_responsavel,
+    @fx_usuario_paciente
+);
+
+SET @fx_solicitacao_pendente = LAST_INSERT_ID();
+
+
+-- Solicitacao aprovada
+
+INSERT INTO solicitacao_vinculo (
+    paciente_id,
+    responsavel_id,
+    solicitada_por_usuario_id
+)
+VALUES (
+    @fx_paciente_a,
+    @fx_responsavel_b,
+    @fx_usuario_paciente
+);
+
+SET @fx_solicitacao_aprovada = LAST_INSERT_ID();
+
+UPDATE solicitacao_vinculo
+SET
+    status = 'APROVADA',
+    analisada_em = CURRENT_TIMESTAMP(6),
+    analisada_por_usuario_id = @fx_usuario_admin,
+    justificativa_decisao = 'Aprovacao ficticia'
+WHERE id = @fx_solicitacao_aprovada;
+
+
+-- Solicitacao rejeitada
+
+INSERT INTO solicitacao_vinculo (
+    paciente_id,
+    responsavel_id,
+    solicitada_por_usuario_id
+)
+VALUES (
+    @fx_paciente_b,
+    @fx_responsavel_b,
+    @fx_usuario_admin
+);
+
+SET @fx_solicitacao_rejeitada = LAST_INSERT_ID();
+
+UPDATE solicitacao_vinculo
+SET
+    status = 'REJEITADA',
+    analisada_em = CURRENT_TIMESTAMP(6),
+    analisada_por_usuario_id = @fx_usuario_admin,
+    justificativa_decisao = 'Rejeicao ficticia'
+WHERE id = @fx_solicitacao_rejeitada;
+
+
 -- 13. Inventario das fixtures
+
 
 SELECT
     'FX-01' AS caso,
@@ -199,9 +292,29 @@ SELECT
         @fx_paciente_a IS NOT NULL
         AND @fx_paciente_b IS NOT NULL
         AND @fx_responsavel IS NOT NULL
+        AND @fx_responsavel_b IS NOT NULL
         AND @fx_usuario_admin IS NOT NULL
         AND @fx_profissional IS NOT NULL
         AND @fx_servico_a IS NOT NULL
-        AND @fx_servico_b IS NOT NULL,
-        'PASS', 'FAIL'
+        AND @fx_servico_b IS NOT NULL
+        AND EXISTS (
+            SELECT 1
+            FROM solicitacao_vinculo
+            WHERE id = @fx_solicitacao_pendente
+              AND status = 'PENDENTE'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM solicitacao_vinculo
+            WHERE id = @fx_solicitacao_aprovada
+              AND status = 'APROVADA'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM solicitacao_vinculo
+            WHERE id = @fx_solicitacao_rejeitada
+              AND status = 'REJEITADA'
+        ),
+        'PASS',
+        'FAIL'
     ) AS resultado;
