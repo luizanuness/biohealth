@@ -126,3 +126,149 @@ de status dos agendamentos.
   do histórico: pendente.
 - Testes comportamentais: pendentes.
 - Testes de integração: pendentes.
+
+## Política de cancelamento e remarcação
+
+### Decisão aprovada
+
+- Antecedência mínima de 24 horas para
+  cancelamento e remarcação pelo paciente.
+
+### Regras complementares propostas
+
+- RN-AG-35: permitir cancelamento de consultas
+  agendadas ou confirmadas.
+
+- RN-AG-36: preservar o registro original.
+
+- RN-AG-37: liberar o intervalo cancelado.
+
+- RN-AG-38: exigir motivo para cancelamento.
+
+- RN-AG-39: registrar o usuário responsável
+  no histórico de status.
+
+- RN-AG-40: aplicar antecedência mínima de
+  24 horas ao paciente e responsável autorizado.
+
+- RN-AG-41: permitir exceções por funcionários
+  autorizados, mediante justificativa.
+
+- RN-AG-42: impedir cancelamento de consultas
+  realizadas.
+
+- RN-AG-43: permitir operações realizadas
+  exatamente 24 horas antes da consulta.
+
+- RN-AG-44: centralizar a configuração do
+  prazo mínimo no backend.
+
+- RN-AG-45: aplicar a mesma antecedência
+  às operações de remarcação.
+
+### Implementação
+
+- Estrutura de banco: disponível.
+- Política de antecedência: definida.
+- Validação pelo backend: pendente.
+- Controle de exceções: pendente.
+- Testes unitários e de integração: pendentes.
+
+Não será necessária uma nova migração SQL
+para implementar esta política.
+
+## Políticas operacionais de agendamento
+
+### Decisões aprovadas
+
+- Antecedência mínima para agendar: 2 horas.
+- Horizonte máximo de agendamento: 60 dias.
+- Antecedência mínima para cancelamento
+  e remarcação: 24 horas.
+- Exceções justificadas para funcionários
+  autorizados.
+- Motivo de cancelamento obrigatório.
+- Intervalos de início a cada 30 minutos.
+
+### Regras complementares
+
+- RN-AG-46: exigir antecedência mínima
+  de 2 horas para novos agendamentos.
+
+- RN-AG-47: limitar novos agendamentos
+  a 60 dias de antecedência.
+
+- RN-AG-48: rejeitar horários passados.
+
+- RN-AG-49: considerar os limites
+  temporais inclusivos.
+
+- RN-AG-50: aplicar a janela de agendamento
+  à nova reserva de uma remarcação.
+
+- RN-AG-51: exigir justificativa para
+  exceções operacionais autorizadas.
+
+- RN-AG-52: registrar obrigatoriamente
+  o motivo do cancelamento no histórico.
+
+- RN-AG-53: centralizar os parâmetros
+  temporais na configuração do backend.
+
+### Restrições das exceções operacionais
+
+As exceções não dispensam a validação
+de disponibilidade, duração, especialidade,
+bloqueios e conflitos de horários.
+
+### Estado de implementação
+
+- Políticas operacionais: definidas.
+- Estrutura de persistência: disponível.
+- Validações temporais: pendentes.
+- Controle de permissões: pendente.
+- Testes automatizados: pendentes.
+
+## Política temporal
+
+### Decisões aprovadas
+
+- Fuso operacional: America/Sao_Paulo.
+- Disponibilidade e agenda em horário local.
+- Bloqueios de agenda em horário local.
+- Registros de auditoria em UTC.
+- Serviço obrigatório nos agendamentos.
+- Duração obrigatória nos agendamentos.
+
+### Regras complementares
+
+- RN-AG-54: utilizar o fuso operacional
+  America/Sao_Paulo para a agenda.
+
+- RN-AG-55: armazenar os registros de
+  auditoria em UTC.
+
+- RN-AG-56: comparar instantes temporais
+  nas validações de antecedência.
+
+- RN-AG-57: exigir serviço em todos
+  os agendamentos.
+
+- RN-AG-58: exigir duração em todos
+  os agendamentos.
+
+- RN-AG-59: preservar a duração registrada
+  no momento da reserva, independentemente
+  de alterações posteriores no serviço.
+
+- RN-AG-60: garantir a compatibilidade
+  entre serviço e especialidade.
+
+### Estado de implementação
+
+- Política temporal: definida.
+- Auditoria UTC: estrutura disponível.
+- Migração B06: preparada.
+- Aplicação da B06: pendente.
+- Conversões temporais no backend: pendentes.
+- Validação integrada: pendente.
