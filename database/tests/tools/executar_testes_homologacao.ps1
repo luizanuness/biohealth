@@ -25,6 +25,7 @@ $fixtures = Join-Path $suiteDir "01_fixtures.sql"
 $arquivoIdentidade = Join-Path $suiteDir "02_identidade_perfis.sql"
 $arquivoVinculos = Join-Path $suiteDir "03_vinculos_autorizacoes.sql"
 $arquivoFixturesVinculos = Join-Path $suiteDir "03_fixtures_vinculos.sql"
+$arquivoFixturesAutorizacoes = Join-Path $suiteDir "03_fixtures_autorizacoes.sql"
 $moduloAssertions = Join-Path $PSScriptRoot "assertions_mysql.ps1"
 
 # Verificar arquivos necessarios
@@ -36,6 +37,7 @@ $arquivosObrigatorios = @(
     $arquivoIdentidade
     $arquivoVinculos
     $arquivoFixturesVinculos
+    $arquivoFixturesAutorizacoes
     $moduloAssertions
 )
 
@@ -309,6 +311,7 @@ Write-Host ""
 Write-Host "BioHealth | Solicitacoes de vinculo" -ForegroundColor Cyan
 
 
+
 $todosCasosVinculos = @(
     Get-BioHealthTestCases -Path $arquivoVinculos
 )
@@ -325,17 +328,27 @@ $casosPacienteResponsavel = @(
     }
 )
 
-if ($todosCasosVinculos.Count -ne 35 -or
+$casosCategorias = @(
+    $todosCasosVinculos | Where-Object {
+        $_.Id -match '^CA-\d{2}$'
+    }
+)
+
+$casosAutorizacoes = @(
+    $todosCasosVinculos | Where-Object {
+        $_.Id -match '^AU-\d{2}$'
+    }
+)
+
+if ($todosCasosVinculos.Count -ne 65 -or
     $casosVinculos.Count -ne 18 -or
-    $casosPacienteResponsavel.Count -ne 17) {
+    $casosPacienteResponsavel.Count -ne 17 -or
+    $casosCategorias.Count -ne 4 -or
+    $casosAutorizacoes.Count -ne 26) {
 
-    throw "Quantidade inesperada de casos de vinculos."
+    throw "Quantidade inesperada de casos de vinculos e autorizacoes."
 }
 
-
-if ($casosVinculos.Count -ne 18) {
-    throw "Quantidade inesperada de testes de vinculo."
-}
 
 $resultadosVinculos = @(
 
@@ -459,10 +472,109 @@ $pacienteResponsavelReprovados = @(
 ).Count
 
 
+# =====================================================
+# 9. Executar categorias e autorizacoes
+# =====================================================
+
+$sqlFixturesAutorizacoes = Get-Content `
+    -LiteralPath $arquivoFixturesAutorizacoes `
+    -Raw
+
+$sqlFixturesAU = @"
+$sqlFixturesPR
+
+$sqlFixturesAutorizacoes
+"@
+
+$gruposAutorizacao = @(
+    @{
+        Nome = "Categorias de acesso"
+        Casos = $casosCategorias
+        Fixtures = $sqlFixtures
+        FixturesEsperadas = @("FX-01")
+    }
+
+    @{
+        Nome = "Autorizacoes de acesso"
+        Casos = $casosAutorizacoes
+        Fixtures = $sqlFixturesAU
+        FixturesEsperadas = @(
+            "FX-01",
+            "FX-PR",
+            "FX-AU"
+        )
+    }
+)
+
+$resultadosNovos = @(
+
+    foreach ($grupo in $gruposAutorizacao) {
+
+        Write-Host ""
+        Write-Host (
+            "BioHealth | " + $grupo.Nome
+        ) -ForegroundColor Cyan
+
+        foreach ($caso in $grupo.Casos) {
+
+            $parametrosCaso = @{
+                Caso = $caso
+                MysqlExe = $MysqlExe
+                MysqlArgs = $mysqlArgs
+                Fixtures = $grupo.Fixtures
+                FixturesEsperadas = $grupo.FixturesEsperadas
+            }
+
+            $resultadoCaso = Invoke-BioHealthTestCase @parametrosCaso
+
+            $cor = if (
+                $resultadoCaso.Resultado -eq "PASS"
+            ) {
+                "Green"
+            } else {
+                "Red"
+            }
+
+            Write-Host (
+                "{0} | Esperado: {1} | Obtido: {2} | {3}" -f
+                $resultadoCaso.Id,
+                $resultadoCaso.Esperado,
+                $resultadoCaso.Obtido,
+                $resultadoCaso.Resultado
+            ) -ForegroundColor $cor
+
+            if ($resultadoCaso.Resultado -eq "FAIL") {
+
+                Write-Host $resultadoCaso.Descricao `
+                    -ForegroundColor Yellow
+
+                Write-Host $resultadoCaso.Erro `
+                    -ForegroundColor Yellow
+            }
+
+            $resultadoCaso
+        }
+    }
+)
+
+$categoriasAprovadas = @(
+    $resultadosNovos | Where-Object {
+        $_.Id -match '^CA-' -and
+        $_.Resultado -eq "PASS"
+    }
+).Count
+
+$autorizacoesAprovadas = @(
+    $resultadosNovos | Where-Object {
+        $_.Id -match '^AU-' -and
+        $_.Resultado -eq "PASS"
+    }
+).Count
+
 
 
 # =====================================================
-# 9. Validar estado final
+# 10. Validar estado final
 # =====================================================
 
 Write-Host ""
@@ -481,89 +593,122 @@ if (($estadoFinal -join "").Trim() -ne "0") {
 Write-Host "Estado final aprovado." -ForegroundColor Green
 
 
+$sqlCategorias = @"
+SELECT IF(
+    COUNT(*) = 3
+    AND SUM(
+        codigo IN (
+            'DADOS_CADASTRAIS',
+            'AGENDAMENTOS',
+            'INFORMACOES_SAUDE'
+        )
+    ) = 3,
+    'PASS',
+    'FAIL'
+)
+FROM categoria_acesso;
+"@
+
+$estadoCategorias = $sqlCategorias | & $MysqlExe @mysqlArgs
+
+if ($LASTEXITCODE -ne 0 -or
+    ($estadoCategorias -join "").Trim() -ne "PASS") {
+
+    throw "Catalogo de categorias inconsistente."
+}
+
+Write-Host "Catalogo de categorias preservado." `
+    -ForegroundColor Green
+
+
+
 # =====================================================
-# 10. Relatorio final
+# 11. Relatorio final
 # =====================================================
 
-$totalAprovados = (
-    $aprovados.Count +
-    $fixturesAprovadas.Count +
-    $identidadeAprovados +
-    $vinculosAprovados +
-    $pacienteResponsavelAprovados
+
+$resumo = @(
+    @{
+        Nome = "Preflight"
+        Aprovados = $aprovados.Count
+        Total = 10
+    }
+    @{
+        Nome = "Fixtures"
+        Aprovados = $fixturesAprovadas.Count
+        Total = 2
+    }
+    @{
+        Nome = "Identidade"
+        Aprovados = $identidadeAprovados
+        Total = 17
+    }
+    @{
+        Nome = "Solicitacoes"
+        Aprovados = $vinculosAprovados
+        Total = 18
+    }
+    @{
+        Nome = "Paciente e responsavel"
+        Aprovados = $pacienteResponsavelAprovados
+        Total = 17
+    }
+    @{
+        Nome = "Categorias de acesso"
+        Aprovados = $categoriasAprovadas
+        Total = 4
+    }
+    @{
+        Nome = "Autorizacoes de acesso"
+        Aprovados = $autorizacoesAprovadas
+        Total = 26
+    }
 )
 
-$totalTestes = (
-    10 +
-    2 +
-    $casosIdentidade.Count +
-    $casosVinculos.Count +
-    $casosPacienteResponsavel.Count
-)
-
-$totalReprovados = $totalTestes - $totalAprovados
+$totalAprovados = 0
+$totalTestes = 0
 
 Write-Host ""
 Write-Host "========================================"
 Write-Host "BioHealth | Resultado da validacao"
 Write-Host "========================================"
 
-Write-Host "Preflight: 10/10 PASS" -ForegroundColor Green
-Write-Host "Fixtures:   2/2 PASS" -ForegroundColor Green
+foreach ($grupo in $resumo) {
 
-$corIdentidade = if (
-    $identidadeReprovados -eq 0 -and
-    $identidadeAprovados -eq 17
-) {
-    "Green"
-} else {
-    "Red"
+$totalAprovados += $grupo.Aprovados
+    $totalTestes += $grupo.Total
+
+$cor = if (
+        $grupo.Aprovados -eq $grupo.Total
+    ) {
+        "Green"
+    } else {
+        "Red"
+    }
+
+Write-Host (
+        "{0}: {1}/{2} PASS" -f
+        $grupo.Nome,
+        $grupo.Aprovados,
+        $grupo.Total
+    ) -ForegroundColor $cor
 }
 
-Write-Host "Identidade: $identidadeAprovados/17 PASS" -ForegroundColor $corIdentidade
-
-$corVinculos = if (
-    $vinculosReprovados -eq 0 -and
-    $vinculosAprovados -eq 18
-) {
-    "Green"
-} else {
-    "Red"
-}
-
-Write-Host "Solicitacoes: $vinculosAprovados/18 PASS" -ForegroundColor $corVinculos
-
-$corPacienteResponsavel = if (
-    $pacienteResponsavelReprovados -eq 0 -and
-    $pacienteResponsavelAprovados -eq 17
-) {
-    "Green"
-} else {
-    "Red"
-}
-
-Write-Host "Paciente e responsavel: $pacienteResponsavelAprovados/17 PASS" -ForegroundColor $corPacienteResponsavel
+$totalReprovados = $totalTestes - $totalAprovados
 
 Write-Host "----------------------------------------"
 Write-Host "Total de testes: $totalTestes"
-Write-Host "Aprovados: $totalAprovados" -ForegroundColor Green
-
-$corReprovados = if ($totalReprovados -eq 0) {
-    "Green"
-} else {
-    "Red"
-}
-
-Write-Host "Reprovados: $totalReprovados" -ForegroundColor $corReprovados
+Write-Host "Aprovados: $totalAprovados"
+Write-Host "Reprovados: $totalReprovados"
 Write-Host "Total: $totalAprovados/$totalTestes PASS"
-
 Write-Host "========================================"
 
-if ($totalAprovados -ne $totalTestes) {
+if ($totalTestes -ne 94 -or
+    $totalAprovados -ne $totalTestes) {
 
     Write-Host "SUITE REPROVADA" -ForegroundColor Red
 
-    exit 1
+exit 1
 }
 
 Write-Host "SUITE APROVADA" -ForegroundColor Green

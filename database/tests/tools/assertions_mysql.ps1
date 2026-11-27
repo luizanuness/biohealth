@@ -61,6 +61,78 @@ function Get-BioHealthTestCases {
         }
     }
 
+
+# Interpretar secoes opcionais de preparacao e pos-condicao.
+
+foreach ($caso in $casos) {
+
+    $sqlCaso = $caso.Sql
+    $setup = ""
+    $post = ""
+
+    if ($sqlCaso -match '(?m)^-- SETUP[ \t]*\r?$') {
+
+        $partesSetup = [regex]::Split(
+            $sqlCaso,
+            '(?m)^-- SQL[ \t]*\r?$'
+        )
+
+        if ($partesSetup.Count -ne 2) {
+            throw "Secao SETUP invalida: $($caso.Id)"
+        }
+
+        $setup = (
+            $partesSetup[0] -replace
+            '(?m)^-- SETUP[ \t]*\r?$', ''
+        ).Trim()
+
+        $sqlCaso = $partesSetup[1].Trim()
+
+        if ([string]::IsNullOrWhiteSpace($setup)) {
+            throw "SETUP vazio: $($caso.Id)"
+        }
+    }
+
+    $partesPost = [regex]::Split(
+        $sqlCaso,
+        '(?m)^-- POST[ \t]*\r?$'
+    )
+
+    if ($partesPost.Count -gt 2) {
+        throw "Secao POST duplicada: $($caso.Id)"
+    }
+
+    if ($partesPost.Count -eq 2) {
+
+        if ($caso.Esperado -ne 0) {
+            throw "POST permitido apenas em casos positivos: $($caso.Id)"
+        }
+
+        $sqlCaso = $partesPost[0].Trim()
+        $post = $partesPost[1].Trim()
+
+        if ([string]::IsNullOrWhiteSpace($post)) {
+            throw "POST vazio: $($caso.Id)"
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($sqlCaso)) {
+        throw "SQL vazio: $($caso.Id)"
+    }
+
+    $caso.Sql = $sqlCaso
+
+    $caso | Add-Member `
+        -NotePropertyName Setup `
+        -NotePropertyValue $setup
+
+    $caso | Add-Member `
+        -NotePropertyName Post `
+        -NotePropertyValue $post
+}
+
+
+
     return $casos
 }
 
@@ -201,10 +273,13 @@ function Invoke-BioHealthTestCase {
 
     # Preparar transacao isolada.
 
-    $sql = @"
+    
+$sql = @"
 START TRANSACTION;
 
 $Fixtures
+
+$($Caso.Setup)
 
 SELECT 'BIOHEALTH_CASE_START';
 
@@ -212,10 +287,13 @@ $($Caso.Sql)
 
 SELECT 'BIOHEALTH_CASE_END';
 
+$($Caso.Post)
+
 ROLLBACK;
 
 SELECT 'BIOHEALTH_ROLLBACK_OK';
 "@
+
 
     # Executar MySQL sem interferencia do stderr
     # do Windows PowerShell.
@@ -315,6 +393,39 @@ foreach ($fixtureId in $FixturesEsperadas) {
             }
         }
     }
+
+
+
+# Validar pos-condicoes dos casos positivos.
+
+if ($obtido -eq 0 -and
+    -not [string]::IsNullOrWhiteSpace($Caso.Post)) {
+
+    $registrosPost = @(
+        $saida | Where-Object {
+            $_ -match '^BIOHEALTH_POST\t'
+        }
+    )
+
+    $postsAprovados = @(
+        $registrosPost | Where-Object {
+            $_ -eq "BIOHEALTH_POST`tPASS"
+        }
+    )
+
+    if ($registrosPost.Count -ne 1 -or
+        $postsAprovados.Count -ne 1) {
+
+        $obtido = -2
+
+        $erro = (
+            $erro +
+            "`nPos-condicao reprovada: " +
+            $Caso.Id
+        ).Trim()
+    }
+}
+
 
     # Comparar resultado esperado e obtido.
 

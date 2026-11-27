@@ -423,3 +423,463 @@ VALUES (
     @fx_responsavel_b,
     @fx_solicitacao_novo_vinculo
 );
+
+
+
+-- =====================================================
+-- Etapa 03 - Categorias de acesso
+-- =====================================================
+
+-- CASE CA-01 | Cadastrar categoria valida
+-- EXPECT 0
+
+INSERT INTO categoria_acesso (codigo, descricao)
+VALUES ('CATEGORIA_TESTE', 'Categoria ficticia');
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1 FROM categoria_acesso
+            WHERE codigo = 'CATEGORIA_TESTE'
+        ),
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE CA-02 | Duplicar codigo de categoria
+-- EXPECT 1062
+
+INSERT INTO categoria_acesso (codigo, descricao)
+VALUES ('DADOS_CADASTRAIS', 'Categoria duplicada');
+
+
+-- CASE CA-03 | Cadastrar codigo vazio
+-- EXPECT 3819
+
+INSERT INTO categoria_acesso (codigo, descricao)
+VALUES ('', 'Categoria ficticia');
+
+
+-- CASE CA-04 | Cadastrar descricao vazia
+-- EXPECT 3819
+
+INSERT INTO categoria_acesso (codigo, descricao)
+VALUES ('CATEGORIA_TESTE', '');
+
+
+-- =====================================================
+-- Etapa 04 - Autorizacoes de acesso
+-- =====================================================
+
+-- CASE AU-01 | Criar autorizacao em rascunho
+-- EXPECT 0
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id
+)
+VALUES (
+    @fx_vinculo_autorizacao_livre,
+    @fx_usuario_admin
+);
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1
+            FROM autorizacao_acesso_paciente
+            WHERE id = LAST_INSERT_ID()
+              AND status = 'RASCUNHO'
+              AND encerrada_em IS NULL
+        ),
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE AU-02 | Criar autorizacao diretamente ativa
+-- EXPECT 1644
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id,
+    status
+)
+VALUES (
+    @fx_vinculo_autorizacao_livre,
+    @fx_usuario_admin,
+    'ATIVA'
+);
+
+
+-- CASE AU-03 | Conceder autorizacao sem papel ADMIN
+-- EXPECT 1644
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id
+)
+VALUES (
+    @fx_vinculo_autorizacao_livre,
+    @fx_usuario_paciente
+);
+
+
+-- CASE AU-04 | Conceder autorizacao com ADMIN inativo
+-- EXPECT 1644
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id
+)
+VALUES (
+    @fx_vinculo_autorizacao_livre,
+    @fx_usuario_admin_inativo
+);
+
+
+-- CASE AU-05 | Conceder autorizacao para vinculo encerrado
+-- EXPECT 1644
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id
+)
+VALUES (
+    @fx_vinculo_encerrado,
+    @fx_usuario_admin
+);
+
+
+-- CASE AU-06 | Conceder autorizacao para vinculo inexistente
+-- EXPECT 1644
+
+INSERT INTO autorizacao_acesso_paciente (
+    paciente_responsavel_id,
+    concedida_por_usuario_id
+)
+VALUES (
+    0,
+    @fx_usuario_admin
+);
+
+
+-- CASE AU-07 | Ativar autorizacao sem categoria
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET status = 'ATIVA'
+WHERE id = @fx_autorizacao_sem_categoria;
+
+
+-- CASE AU-08 | Ativar autorizacao com categoria
+-- EXPECT 0
+
+UPDATE autorizacao_acesso_paciente
+SET status = 'ATIVA'
+WHERE id = @fx_autorizacao_rascunho;
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1
+            FROM autorizacao_acesso_paciente
+            WHERE id = @fx_autorizacao_rascunho
+              AND status = 'ATIVA'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM autorizacao_categoria
+            WHERE autorizacao_id = @fx_autorizacao_rascunho
+              AND categoria_id = @fx_categoria_cadastral
+        ),
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE AU-09 | Ativar segunda autorizacao para mesmo vinculo
+-- EXPECT 1062
+
+UPDATE autorizacao_acesso_paciente
+SET status = 'ATIVA'
+WHERE id = @fx_autorizacao_duplicada;
+
+
+
+-- CASE AU-10 | Adicionar categoria ao rascunho
+-- EXPECT 0
+
+INSERT INTO autorizacao_categoria (
+    autorizacao_id,
+    categoria_id
+)
+VALUES (
+    @fx_autorizacao_sem_categoria,
+    @fx_categoria_cadastral
+);
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1
+            FROM autorizacao_categoria
+            WHERE autorizacao_id =
+                @fx_autorizacao_sem_categoria
+              AND categoria_id =
+                @fx_categoria_cadastral
+        ),
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE AU-11 | Duplicar categoria na autorizacao
+-- EXPECT 1062
+
+INSERT INTO autorizacao_categoria (
+    autorizacao_id,
+    categoria_id
+)
+VALUES (
+    @fx_autorizacao_rascunho,
+    @fx_categoria_cadastral
+);
+
+
+-- CASE AU-12 | Adicionar categoria a autorizacao ativa
+-- EXPECT 1644
+
+INSERT INTO autorizacao_categoria (
+    autorizacao_id,
+    categoria_id
+)
+VALUES (
+    @fx_autorizacao_ativa,
+    @fx_categoria_saude
+);
+
+
+-- CASE AU-13 | Adicionar categoria a autorizacao encerrada
+-- EXPECT 1644
+
+INSERT INTO autorizacao_categoria (
+    autorizacao_id,
+    categoria_id
+)
+VALUES (
+    @fx_autorizacao_encerrada,
+    @fx_categoria_cadastral
+);
+
+
+-- CASE AU-14 | Alterar categoria concedida
+-- EXPECT 1644
+
+UPDATE autorizacao_categoria
+SET categoria_id = @fx_categoria_saude
+WHERE autorizacao_id = @fx_autorizacao_ativa
+  AND categoria_id = @fx_categoria_agendamentos;
+
+
+-- CASE AU-15 | Excluir categoria concedida
+-- EXPECT 1644
+
+DELETE FROM autorizacao_categoria
+WHERE autorizacao_id = @fx_autorizacao_ativa
+  AND categoria_id = @fx_categoria_agendamentos;
+
+
+
+-- CASE AU-16 | Alterar identidade da concessao
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET paciente_responsavel_id =
+    @fx_vinculo_autorizacao_livre
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-17 | Alterar data da concessao
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET concedida_em = DATE_SUB(
+    concedida_em,
+    INTERVAL 1 SECOND
+)
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-18 | Retornar autorizacao ativa para rascunho
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET status = 'RASCUNHO'
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-19 | Revogar autorizacao como ADMIN
+-- EXPECT 0
+
+UPDATE autorizacao_acesso_paciente
+SET
+    status = 'ENCERRADA',
+    encerrada_em = GREATEST(
+        CURRENT_TIMESTAMP(6),
+        concedida_em
+    ),
+    motivo_encerramento = 'REVOGACAO_ADMINISTRATIVA',
+    encerrada_por_usuario_id = @fx_usuario_admin,
+    justificativa_encerramento = 'Revogacao de teste'
+WHERE id = @fx_autorizacao_ativa;
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1
+            FROM autorizacao_acesso_paciente
+            WHERE id = @fx_autorizacao_ativa
+              AND status = 'ENCERRADA'
+              AND encerrada_em >= concedida_em
+              AND motivo_encerramento =
+                  'REVOGACAO_ADMINISTRATIVA'
+              AND encerrada_por_usuario_id =
+                  @fx_usuario_admin
+              AND justificativa_encerramento =
+                  'Revogacao de teste'
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM autorizacao_categoria
+            WHERE autorizacao_id = @fx_autorizacao_ativa
+              AND categoria_id = @fx_categoria_agendamentos
+        ),
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE AU-20 | Revogar autorizacao sem papel ADMIN
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET
+    status = 'ENCERRADA',
+    encerrada_em = CURRENT_TIMESTAMP(6),
+    motivo_encerramento = 'REVOGACAO_ADMINISTRATIVA',
+    encerrada_por_usuario_id = @fx_usuario_paciente,
+    justificativa_encerramento = 'Revogacao indevida'
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-21 | Revogar autorizacao sem justificativa
+-- EXPECT 3819
+
+UPDATE autorizacao_acesso_paciente
+SET
+    status = 'ENCERRADA',
+    encerrada_em = CURRENT_TIMESTAMP(6),
+    motivo_encerramento = 'REVOGACAO_ADMINISTRATIVA',
+    encerrada_por_usuario_id = @fx_usuario_admin,
+    justificativa_encerramento = NULL
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-22 | Encerrar autorizacao por vinculo ainda ativo
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET
+    status = 'ENCERRADA',
+    encerrada_em = CURRENT_TIMESTAMP(6),
+    motivo_encerramento = 'ENCERRAMENTO_VINCULO',
+    encerrada_por_usuario_id = NULL,
+    justificativa_encerramento = NULL
+WHERE id = @fx_autorizacao_ativa;
+
+
+-- CASE AU-23 | Reativar autorizacao encerrada
+-- EXPECT 1644
+
+UPDATE autorizacao_acesso_paciente
+SET
+    status = 'ATIVA',
+    encerrada_em = NULL,
+    motivo_encerramento = NULL,
+    encerrada_por_usuario_id = NULL,
+    justificativa_encerramento = NULL
+WHERE id = @fx_autorizacao_encerrada;
+
+
+-- CASE AU-24 | Excluir autorizacao
+-- EXPECT 1644
+
+DELETE FROM autorizacao_acesso_paciente
+WHERE id = @fx_autorizacao_ativa;
+
+
+
+-- CASE AU-25 | Encerrar automaticamente autorizacao ao encerrar vinculo
+-- EXPECT 0
+
+UPDATE paciente_responsavel
+SET encerrado_em = CURRENT_TIMESTAMP(6)
+WHERE id = @fx_vinculo_ativo;
+
+-- POST
+SELECT 'BIOHEALTH_POST',
+    IF(
+        EXISTS (
+            SELECT 1
+            FROM paciente_responsavel
+            WHERE id = @fx_vinculo_ativo
+              AND encerrado_em IS NOT NULL
+        )
+
+        AND EXISTS (
+            SELECT 1
+            FROM autorizacao_acesso_paciente
+            WHERE id = @fx_autorizacao_ativa
+              AND status = 'ENCERRADA'
+              AND encerrada_em >= concedida_em
+              AND motivo_encerramento =
+                  'ENCERRAMENTO_VINCULO'
+              AND encerrada_por_usuario_id IS NULL
+              AND justificativa_encerramento IS NULL
+        )
+
+        AND NOT EXISTS (
+            SELECT 1
+            FROM autorizacao_acesso_paciente
+            WHERE paciente_responsavel_id =
+                @fx_vinculo_ativo
+              AND status = 'ATIVA'
+        )
+
+        AND EXISTS (
+            SELECT 1
+            FROM autorizacao_categoria
+            WHERE autorizacao_id = @fx_autorizacao_ativa
+              AND categoria_id = @fx_categoria_agendamentos
+        ),
+
+        'PASS', 'FAIL'
+    );
+
+
+-- CASE AU-26 | Ativar autorizacao apos encerramento do vinculo
+-- EXPECT 1644
+
+-- SETUP
+
+UPDATE paciente_responsavel
+SET encerrado_em = CURRENT_TIMESTAMP(6)
+WHERE id = @fx_vinculo_autorizacao_livre;
+
+-- SQL
+
+UPDATE autorizacao_acesso_paciente
+SET status = 'ATIVA'
+WHERE id = @fx_autorizacao_rascunho;
