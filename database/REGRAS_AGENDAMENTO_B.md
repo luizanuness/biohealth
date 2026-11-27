@@ -84,3 +84,45 @@ implementadas.
 - Histórico de remarcação: estrutura B04 aplicada.
 - Controle de transições: planejado.
 - Testes de transições: pendentes.
+
+## Auditoria de agendamentos
+
+### Decisão aprovada
+
+Manter o histórico completo de alterações
+de status dos agendamentos.
+
+### Regras propostas
+
+- RN-AG-28: registrar a criação de cada novo
+  agendamento no histórico.
+
+- RN-AG-29: registrar todas as transições
+  de status dos agendamentos.
+
+- RN-AG-30: identificar o usuário responsável
+  pela operação.
+
+- RN-AG-31: registrar a data e hora da
+  operação em UTC.
+
+- RN-AG-32: preservar os eventos de histórico,
+  impedindo alterações e exclusões indevidas.
+
+- RN-AG-33: atualizar o status e inserir
+  o histórico na mesma transação.
+
+- RN-AG-34: não fabricar eventos retroativos
+  para agendamentos legados.
+
+### Estado de implementação
+
+- Migração B05: aplicada no MySQL.
+- Estrutura da tabela: validada.
+- Chaves estrangeiras: confirmadas.
+- Constraints e índices: confirmados.
+- Registro automático pelo backend: pendente.
+- Proteção contra alterações e exclusões
+  do histórico: pendente.
+- Testes comportamentais: pendentes.
+- Testes de integração: pendentes.
