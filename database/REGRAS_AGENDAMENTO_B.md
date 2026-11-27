@@ -272,3 +272,35 @@ bloqueios e conflitos de horários.
 - Aplicação da B06: pendente.
 - Conversões temporais no backend: pendentes.
 - Validação integrada: pendente.
+
+### Estado de implementação
+
+- Política temporal: definida.
+- Auditoria UTC: estrutura disponível.
+- Migração B06: aplicada com sucesso.
+- Serviço obrigatório: implementado.
+- Duração obrigatória: implementada.
+- Chave estrangeira composta: preservada.
+- Integridade estrutural da B06: validada.
+- Conversões temporais no backend: pendentes.
+- Testes comportamentais: pendentes.
+- Validação integrada: pendente.
+
+### Registro técnico da migração B06
+
+A primeira execução da B06 apresentou o erro
+MySQL 1832, devido à tentativa de modificar
+uma coluna participante de uma chave estrangeira.
+
+A migração foi corrigida mediante:
+
+1. Remoção temporária da chave estrangeira
+   composta entre serviço e especialidade.
+2. Alteração da nulabilidade das colunas
+   e atualização das constraints CHECK.
+3. Restauração da chave estrangeira original.
+4. Validação estrutural e conferência dos dados.
+
+A execução corrigida foi concluída com sucesso,
+sem perda de registros e sem desativar as
+verificações de integridade referencial.
